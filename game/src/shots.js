@@ -71,18 +71,26 @@ export function stageShot(name, state) {
   if (name === 'scan') {
     flyAndScan(state, 1, 60);
     flyAndScan(state, 2, 60);
-    // Approach Kala Reef from the west and stop mid-pulse, ship clear of the disc.
-    const target = sys[0];
-    const ax = target.x - target.planetR - 95;
-    const ay = target.y + 26;
-    for (let i = 0; i < 60 / STEP; i += 1) {
+    // Scan Nusa Metana to completion: the frame catches the discovery card
+    // open, the cache revealed, and the route east redrawn.
+    const target = sys[4];
+    const ax = target.x - target.planetR - 105;
+    const ay = target.y + 30;
+    for (let i = 0; i < 90 / STEP; i += 1) {
       const d = dist(state.ship.x, state.ship.y, ax, ay);
-      const input = pilotInput(state, ax, ay, 26);
-      if (d < 42 && Math.hypot(state.ship.vx, state.ship.vy) < 120) { input.scan = true; stepGame(state, input, STEP); break; }
+      const input = pilotInput(state, ax, ay, 24);
+      if (d < 46 && Math.hypot(state.ship.vx, state.ship.vy) < 120) { input.scan = true; stepGame(state, input, STEP); break; }
       stepGame(state, input, STEP);
     }
-    for (let i = 0; i < 0.85 / STEP; i += 1) stepGame(state, { turn: 0, thrust: true, boost: false, brake: false, aiming: true, aimX: target.x, aimY: target.y, scan: false }, STEP);
-    state.targetId = 0;
+    for (let i = 0; i < 2.2 / STEP && !target.charted; i += 1) {
+      stepGame(state, pilotInput(state, ax, ay, 18), STEP);
+    }
+    // A few drifting steps with the card open, burn toward the new frontier.
+    const next = sys[8];
+    for (let i = 0; i < 0.7 / STEP; i += 1) {
+      stepGame(state, { turn: 0, thrust: true, boost: false, brake: false, aiming: true, aimX: next.x, aimY: next.y, scan: false }, STEP);
+    }
+    state.targetId = 8;
     return state;
   }
   if (name === 'far') {

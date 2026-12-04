@@ -196,6 +196,19 @@ export function drawRoutePanel(ctx, state) {
   const target = state.world.systems[state.targetId];
   ctx.textAlign = 'left';
   if (!target) return;
+  if (state.outcome) {
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `700 14px ${FONT}`;
+    ctx.fillText(state.outcome === 'win' ? 'Run complete — the chart is home' : 'Run over — the chart stands', x + 12, y + 40);
+    ctx.font = `500 12px ${FONT}`;
+    ctx.fillStyle = PALETTE.muted;
+    ctx.fillText(`${state.charted} of ${WIN.sitesTotal} sites charted · ${state.dataCores} data cores · Sol ${Math.floor(state.sol)}/${SOL.limit}`, x + 12, y + 60);
+    ctx.fillText(state.outcome === 'win' ? 'Next drift: the far ring still hides Ujung Sembilan.' : 'Next drift: caches and the Veil lane move the frontier.', x + 12, y + 78);
+    ctx.fillStyle = state.outcome === 'win' ? PALETTE.green : PALETTE.amber;
+    ctx.font = `800 13px ${FONT}`;
+    ctx.fillText(`SCORE ${computeScore(state)}`, x + 12, y + 94);
+    return;
+  }
   const plan = planRoute(state, target);
   const risk = legRisk(state, state.ship.x, state.ship.y, target.x, target.y);
   ctx.fillStyle = '#ffffff';
@@ -203,8 +216,8 @@ export function drawRoutePanel(ctx, state) {
   ctx.fillText(`→ ${target.name} — ${target.site}`, x + 12, y + 40);
   ctx.font = `500 12px ${FONT}`;
   ctx.fillStyle = PALETTE.muted;
-  ctx.fillText(`Leg: ${Math.round(plan.leg.distance)} units · fuel ${plan.leg.fuel.toFixed(0)} · ${plan.leg.sols.toFixed(1)} sols · ${risk}`, x + 12, y + 60);
-  ctx.fillText(`Home after: fuel ${plan.home.fuel.toFixed(0)} · ${plan.home.sols.toFixed(1)} sols · fuel left on arrival ${Math.max(0, plan.fuelAfter).toFixed(0)}`, x + 12, y + 78);
+  ctx.fillText(`Leg costs: fuel ${plan.leg.fuel.toFixed(0)} · ${plan.leg.sols.toFixed(1)} sols · ${Math.round(plan.leg.distance)} units · ${risk}`, x + 12, y + 60);
+  ctx.fillText(`Way home costs: fuel ${plan.home.fuel.toFixed(0)} · ${plan.home.sols.toFixed(1)} sols · you would arrive with ${Math.max(0, plan.fuelAfter).toFixed(0)}`, x + 12, y + 78);
   const colour = plan.verdict === 'SAFE RETURN' ? PALETTE.green : plan.verdict === 'TIGHT RETURN' || plan.verdict === 'SOL CLOCK TIGHT' ? PALETTE.amber : PALETTE.red;
   ctx.fillStyle = colour;
   ctx.font = `800 13px ${FONT}`;
