@@ -4,11 +4,14 @@
 // and its ES modules, no library and no network request), and this program hands it in. It copies
 // game/ and screenshots/ from beside this file to /output and writes /output/dossier.json, the
 // summary the judge reads, with the vendored make.fun library. The game: fly the survey ship
-// Arus-9 across a twelve-system star chart in three rings, burn and drift with a risk-coloured
-// prediction line, scan planets and sites for discoveries that reveal fuel caches, a scanner
-// upgrade, a better drive, Aegis plating and a shortcut lane, and dock home with seven sites
-// charted before the Sol 30 clock runs out. Four screenshots in screenshots/ show the flight,
-// a scan answering, a far-ring fuel call, and the completed chart.
+// Arus-9 across a twelve-system star chart in three salvage rings (x1, x2, x3 yield), burn and
+// drift with a risk-coloured prediction line, aim the scan cone to chart sites, drop the rover
+// to gather salvage, data spires and far-ring relics on seeded surfaces, sell cargo and refit
+// at docks (scanner, drive, Aegis plating, the long tank that opens the far ring), price every
+// leg on a two-mode route card with a HOME OK / NO RETURN verdict, and dock home with seven
+// sites charted before the Sol 30 clock runs out. Four screenshots in screenshots/ show the
+// scan answering at the storm heart, the rover gathering by a vent field, the refit bay with
+// its contracts and route card, and the graded completed chart.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:

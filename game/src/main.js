@@ -1,12 +1,14 @@
 // Boot and the one loop: fixed 1/60 steps under a scaled 1280x480 frame.
-// Screens: title, play, paused, outcome. ?shot= stages a screenshot scene,
-// paints twice and flags __shotReady; ?seed= fixes the chart.
+// Screens: title, play (flight, surface, refit bay), paused, outcome.
+// ?shot= stages a screenshot scene, paints twice and flags __shotReady;
+// ?seed= fixes the chart.
 import { BEST_KEY, STEP, VIEW } from './config.js';
 import { createAudio } from './audio.js';
-import { computeScore, drawCard, drawChart, drawLog, drawOutcome, drawPaused, drawPrompt, drawResourceBar, drawRoutePanel, drawTitle, drawWarning } from './hud.js';
-import { ACTION_CONFIRM, ACTION_MUTE, ACTION_PAUSE, ACTION_RESTART, ACTION_SCAN, ACTION_TARGET_NEXT, createInput } from './input.js';
+import { SHOP_ITEMS, buyItem, dockNear, sellCargo } from './economy.js';
+import { computeScore, drawBanner, drawCard, drawChart, drawLog, drawOutcome, drawPaused, drawPrompt, drawResourceBar, drawRoutePanel, drawShop, drawTitle, drawWarning } from './hud.js';
+import { ACTION_CONFIRM, ACTION_DESCEND, ACTION_MUTE, ACTION_PAUSE, ACTION_RESTART, ACTION_ROUTE, ACTION_SCAN, ACTION_SELL, ACTION_SHOP, ACTION_TARGET_NEXT, createInput } from './input.js';
 import { createRandom } from './random.js';
-import { drawFlight } from './render.js';
+import { cameraFor, drawFlight, drawSurface } from './render.js';
 import { stageShot } from './shots.js';
 import { stepGame } from './sim.js';
 import { createState, createWorld } from './world.js';
@@ -45,8 +47,10 @@ function freshState() {
 function drawAll(state, screen, best, warning) {
   ctx.fillStyle = '#04060f';
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  drawFlight(ctx, state);
+  if (state.mode === 'surface') drawSurface(ctx, state);
+  else drawFlight(ctx, state);
   drawResourceBar(ctx, state);
+  drawBanner(ctx, state);
   drawWarning(ctx, state, warning);
   drawChart(ctx, state);
   drawRoutePanel(ctx, state);
@@ -55,7 +59,8 @@ function drawAll(state, screen, best, warning) {
   else if (screen === 'paused') drawPaused(ctx);
   else if (screen === 'outcome') drawOutcome(ctx, state);
   else {
-    drawCard(ctx, state);
+    drawShop(ctx, state);
+    if (!state.shopOpen) drawCard(ctx, state);
     drawPrompt(ctx, state);
   }
 }
@@ -88,7 +93,7 @@ if (shot) {
     input.resetWarp();
     screen = 'play';
     warning = null;
-    announce('Undocked. Chart 7 sites and come home before Sol 30.');
+    announce('Undocked. Chart 7 sites, bank salvage, come home before Sol 30.');
   }
 
   function endRun() {
@@ -101,7 +106,6 @@ if (shot) {
   }
 
   function pickTargetFromChart(click) {
-    // Chart geometry mirrors hud.drawChart.
     const mx = VIEW.panelX + 14;
     const my = 30;
     const mw = VIEW.panelW - 28;
@@ -119,9 +123,13 @@ if (shot) {
     return false;
   }
 
+  let pendingScan = false;
+  let pendingDescend = false;
+
   function handleActions() {
     const actions = input.takeActions();
     const click = input.takeClick();
+    const buy = input.takeBuy();
     if (actions & ACTION_MUTE) audio.toggleMute();
     if (screen === 'title' && (actions & ACTION_CONFIRM)) { audio.unlock(); startRun(); return; }
     if (screen === 'outcome' && (actions & (ACTION_RESTART | ACTION_CONFIRM))) { startRun(); return; }
@@ -129,6 +137,23 @@ if (shot) {
     if (screen === 'paused' && (actions & (ACTION_PAUSE | ACTION_CONFIRM))) { screen = 'play'; return; }
     if (screen !== 'play') return;
     if (actions & ACTION_RESTART) { startRun(); return; }
+    if (state.shopOpen) {
+      if (actions & ACTION_SHOP) { state.shopOpen = false; return; }
+      if (actions & ACTION_SELL) {
+        const gained = sellCargo(state);
+        if (gained > 0) { audio.cache(); announce(`Cargo sold for ${gained} credits.`); }
+        return;
+      }
+      if (buy >= 0 && SHOP_ITEMS[buy]) {
+        const result = buyItem(state, SHOP_ITEMS[buy].id);
+        if (result.ok) { audio.buy(); announce(`${result.reason} fitted.`); }
+        else announce(`Cannot buy: ${result.reason}.`);
+      }
+      return;
+    }
+    if (actions & ACTION_ROUTE) state.routeMode = state.routeMode === 'cruise' ? 'burn' : 'cruise';
+    if (actions & ACTION_SHOP && state.mode === 'flight' && dockNear(state)) { state.shopOpen = true; return; }
+    if (actions & ACTION_DESCEND) pendingDescend = true;
     if (actions & ACTION_TARGET_NEXT) {
       const order = state.world.systems.filter((s) => !s.charted).map((s) => s.id);
       const idx = order.indexOf(state.targetId);
@@ -142,13 +167,15 @@ if (shot) {
     else if (actions & ACTION_SCAN) pendingScan = true;
   }
 
-  let pendingScan = false;
-
   function step() {
-    const cam = { x: state.ship.x - VIEW.flightW / 2, y: state.ship.y - VIEW.height / 2 };
+    const cam = cameraFor(state);
     const flight = input.flight(cam);
     flight.scan = pendingScan;
+    flight.descend = pendingDescend && state.mode === 'flight';
+    flight.ascend = pendingDescend && state.mode === 'surface';
+    flight.surface = input.surface();
     pendingScan = false;
+    pendingDescend = false;
     const events = stepGame(state, flight, STEP);
     warning = events.warning;
     if (events.scanStarted) audio.scanPing();
@@ -158,7 +185,12 @@ if (shot) {
     }
     if (events.cache) audio.cache();
     if (events.assist) audio.assist();
-    audio.setThrust(state.ship.thrusting, state.ship.boosting);
+    if (events.descended) { audio.descend(); announce(`Rover down at ${state.surfaceSystem.name}.`); }
+    if (events.ascended) { audio.descend(); announce('Back in orbit.'); }
+    if (events.gathered > 0) audio.gather();
+    if (events.spire) audio.discovery();
+    if (events.relic) { audio.relic(); announce(`Relic recovered: ${state.relics} of 2.`); }
+    audio.setThrust(state.mode === 'flight' && state.ship.thrusting, state.ship.boosting);
     if (state.ship.fuel <= 25 && state.ship.fuel > 0) audio.alarm(state.time);
     if (events.outcome) endRun();
   }
@@ -168,7 +200,7 @@ if (shot) {
     accumulator += Math.min((now - last) / 1000, MAX_FRAME);
     last = now;
     handleActions();
-    if (screen === 'play') {
+    if (screen === 'play' && !state.shopOpen) {
       const steps = Math.floor(accumulator / STEP) * input.warp;
       accumulator = 0;
       for (let i = 0; i < steps && screen === 'play'; i += 1) step();

@@ -24,6 +24,7 @@ export function gravityAt(state, x, y) {
 /**
  * Advance the ship one step. input: {turn, thrust, boost, brake, aimX, aimY, aiming}
  * Returns event flags: 'assist' when a slingshot clearly gained speed.
+ * BURN route mode flies every thrust at boost profile, as the card priced.
  */
 export function stepShip(state, input, dt) {
   const ship = state.ship;
@@ -40,15 +41,16 @@ export function stepShip(state, input, dt) {
 
   const thrustMul = state.upgrades.thruster ? 1.35 : 1;
   const burnMul = state.upgrades.thruster ? 0.8 : 1;
+  const boost = !!input.boost || state.routeMode === 'burn';
   ship.thrusting = false;
   ship.boosting = false;
   if (input.thrust && ship.fuel > 0) {
-    const accel = (input.boost ? SHIP.boostAccel : SHIP.thrustAccel) * thrustMul;
+    const accel = (boost ? SHIP.boostAccel : SHIP.thrustAccel) * thrustMul;
     ship.vx += Math.cos(ship.angle) * accel * dt;
     ship.vy += Math.sin(ship.angle) * accel * dt;
-    ship.fuel = Math.max(0, ship.fuel - (input.boost ? FUEL.boostBurnPerSec : FUEL.burnPerSec) * burnMul * dt);
+    ship.fuel = Math.max(0, ship.fuel - (boost ? FUEL.boostBurnPerSec : FUEL.burnPerSec) * burnMul * dt);
     ship.thrusting = true;
-    ship.boosting = !!input.boost;
+    ship.boosting = boost;
   }
   if (input.brake && ship.fuel > 0) {
     const speed = Math.hypot(ship.vx, ship.vy);

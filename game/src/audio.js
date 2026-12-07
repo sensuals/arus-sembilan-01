@@ -81,6 +81,10 @@ export function createAudio() {
     emptyScan() { tone(320, 0.3, 'sine', 0.1, 210); },
     assist() { tone(520, 0.35, 'sine', 0.12, 1040); },
     cache() { tone(440, 0.16, 'square', 0.08); tone(660, 0.24, 'square', 0.07, null, 0.08); },
+    buy() { tone(520, 0.14, 'triangle', 0.14); tone(780, 0.2, 'triangle', 0.12, null, 0.07); },
+    gather() { tone(340, 0.12, 'square', 0.09, 520); },
+    relic() { [660, 880, 1100, 1320].forEach((f, i) => tone(f, 0.3, 'sine', 0.13, null, i * 0.09)); },
+    descend() { tone(300, 0.5, 'sine', 0.12, 140); },
     alarm(now) {
       if (now - lastAlarm < 1.6) return;
       lastAlarm = now;

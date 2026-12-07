@@ -1,50 +1,63 @@
-// One step of the whole game: ship, hazards, scan, caches, sol clock and the
-// win/lose verdicts. Pure logic with no DOM, so Node bots can fly the same
-// rules the browser renders.
+// One step of the whole game: flight or surface, hazards, scan, caches,
+// the sol clock and the win/lose verdicts. Pure logic with no DOM, so Node
+// bots can fly the same rules the browser renders.
 import { FUEL, SOL, WIN } from './config.js';
 import { collectCache } from './discoveries.js';
+import { dockNear } from './economy.js';
 import { stepHazards } from './hazards.js';
 import { isStranded } from './route.js';
 import { beginScan, stepScan } from './scan.js';
 import { arrivedAt, stepShip } from './ship.js';
+import { ascend, descend, stepSurface } from './surface.js';
 import { dist } from './world.js';
 
 /**
- * Advance the run. input: flight input plus {scan:boolean}.
- * Returns events: {warning, card, cache, assist, outcome}.
+ * Advance the run. input: flight input plus {scan, descend, ascend,
+ * surface:{left,right,gather}}. Returns events for sound and prompts.
  */
 export function stepGame(state, input, dt) {
-  const events = { warning: null, card: null, cache: null, assist: false, outcome: null };
+  const events = { warning: null, card: null, cache: null, assist: false, outcome: null, gathered: 0, relic: false, spire: false, descended: false, ascended: false };
   if (state.outcome) return events;
   state.time += dt;
   state.sol = state.time / SOL.secondsPerSol;
 
-  const shipEvents = stepShip(state, input, dt);
-  if (shipEvents.includes('assist')) events.assist = true;
-  events.warning = stepHazards(state, dt);
+  if (state.mode === 'surface') {
+    const se = stepSurface(state, input.surface ?? { left: false, right: false, gather: false }, dt);
+    events.gathered = se.gathered;
+    events.relic = se.relic;
+    events.spire = se.spire;
+    events.warning = se.warning;
+    events.gatherFrac = se.gatherFrac;
+    events.gatherTarget = se.gatherTarget;
+    if (input.ascend && ascend(state)) events.ascended = true;
+  } else {
+    const shipEvents = stepShip(state, input, dt);
+    if (shipEvents.includes('assist')) events.assist = true;
+    events.warning = stepHazards(state, dt);
 
-  if (input.scan) {
-    const started = beginScan(state);
-    if (started === 'started' || started === 'empty') events.scanStarted = started;
+    if (input.scan) {
+      const started = beginScan(state);
+      if (started === 'started' || started === 'empty') events.scanStarted = started;
+    }
+    const card = stepScan(state, dt);
+    if (card) {
+      events.card = card;
+      state.card = card;
+    }
+    const cache = collectCache(state);
+    if (cache) events.cache = cache;
+    if (input.descend && descend(state)) events.descended = true;
   }
-  const card = stepScan(state, dt);
-  if (card) {
-    events.card = card;
-    state.card = card;
-  }
-
-  const cache = collectCache(state);
-  if (cache) events.cache = cache;
 
   // Verdicts.
   const homeD = dist(state.ship.x, state.ship.y, state.world.home.x, state.world.home.y);
-  if (state.charted >= WIN.chartedNeeded && homeD < 70 && Math.hypot(state.ship.vx, state.ship.vy) < 200) {
+  if (state.mode === 'flight' && state.charted >= WIN.chartedNeeded && homeD < 70 && Math.hypot(state.ship.vx, state.ship.vy) < 200) {
     state.outcome = 'win';
   } else if (state.ship.hull <= 0) {
     state.outcome = 'hull';
   } else if (state.sol >= SOL.limit) {
     state.outcome = 'sol';
-  } else if (isStranded(state)) {
+  } else if (state.mode === 'flight' && isStranded(state)) {
     state.strandedFor += dt;
     if (state.strandedFor > 2.5) state.outcome = 'stranded';
     else events.warning = 'NO FUEL — DRIFTING';
@@ -55,6 +68,7 @@ export function stepGame(state, input, dt) {
     events.warning = 'LOW FUEL — PLAN THE WAY HOME';
   }
   events.outcome = state.outcome;
+  events.dock = state.mode === 'flight' ? dockNear(state) : null;
   return events;
 }
 
